@@ -10,6 +10,16 @@ the public-API contract.
 
 ## [Unreleased]
 
+### Added
+
+- **`releaseDisplayMode()` sends the TV back to its default mode before the session stops.** A host
+  that keeps the last picture up while its player screen animates away has to stop the engine after
+  the animation, and that stop is what returned the panel to its default mode, so a TV leaving Dolby
+  Vision, HDR or the film's frame rate blanked for its resync only once the viewer was already back
+  on the app's own screen (Pear 2026-12-22). The host can now release the mode as the exit starts, so
+  the blank overlaps the animation. Playback is untouched, no later write puts the mode back for
+  that session, and the next `load()` programs the panel again.
+
 ### Fixed
 
 - **Back from the background, the picture is there at once instead of black.** The background

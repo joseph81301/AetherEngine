@@ -1192,6 +1192,9 @@ public final class AetherEngine: ObservableObject {
     /// same protection without pretending Picture in Picture is active. Armed by
     /// `prepareForItemReplacement()`, consumed by the next `load()`, cleared by `stop()`.
     private var nextLoadRequestsInPlaceItemHandover = false
+    /// Set by `releaseDisplayMode()`, cleared by the next `load()`: the panel stays in its default mode for
+    /// what is left of this session.
+    var displayModeReleased = false
     /// AE#158: set by load() when the running item must survive until the new master attaches (PiP
     /// or host-requested next-episode handover); consumed and reset by the loopback host.load
     /// callsite (inPlaceSwap).
@@ -4582,6 +4585,7 @@ public final class AetherEngine: ObservableObject {
             abandonStartupContinuation()
             throw CancellationError()
         }
+        displayModeReleased = false
         let attempt = LoadAttempt()
         defer { if let gen = attempt.generation { waitingLoadGenerations.remove(gen) } }
         do {
@@ -7468,6 +7472,18 @@ public final class AetherEngine: ObservableObject {
     /// cancels it. PiP hosts do not need this: an active PiP window already forces the handover.
     public func prepareForItemReplacement() {
         nextLoadRequestsInPlaceItemHandover = true
+    }
+
+    /// Return the panel to its default HDMI mode now, ahead of the `stop()` that ends the session (tvOS; a
+    /// no-op elsewhere and when this session set no criteria). For a host that keeps the outgoing picture up
+    /// while its player screen animates away: the stop waits for the animation, but a TV that has to leave
+    /// Dolby Vision / HDR or the film's frame rate blanks for a second or more while it resyncs, and that
+    /// blank should overlap the animation rather than follow it, on the screen the viewer went back to.
+    /// Playback is not touched. No later write puts the mode back for this session (the late remote-HLS
+    /// apply included); the next `load()` programs the panel again. Pear 2026-12-22.
+    public func releaseDisplayMode() {
+        displayModeReleased = true
+        resetDisplayCriteriaRespectingOthers()
     }
 
     public func stop(resetDisplayCriteria: Bool = true, finalTeardown: Bool? = nil) {

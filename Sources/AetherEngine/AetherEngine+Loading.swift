@@ -775,6 +775,7 @@ extension AetherEngine {
     /// tvOS (apply() returns .applied there) and where Match Content is off (apply() skips the write).
     @MainActor
     private func applyRemoteHLSDisplayCriteria(format: VideoFormat, options: LoadOptions) {
+        guard !displayModeReleased else { return }   // the host already sent the panel back (releaseDisplayMode)
         guard RemoteHLSFormatDetection.shouldApplyDisplayCriteria(
             format: format, engineWritesCriteria: options.engineWritesDisplayCriteria) else { return }
         _ = displayCriteria.apply(
