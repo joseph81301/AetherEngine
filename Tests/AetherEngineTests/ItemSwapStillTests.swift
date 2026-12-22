@@ -220,6 +220,61 @@ struct ItemSwapStillTests {
         #expect(engine.heldPictureView == nil)
     }
 
+    @Test("a picture held across the background teardown stays up until the reopen's first frame", .enabled(if: ItemSwapStillTests.vendsPausedFrames))
+    func backgroundTeardownKeepsThePicture() async throws {
+        let file = try await Self.fixtureURL()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let engine = try AetherEngine()
+        defer { engine.stop() }
+        let view = AetherPlayerView(frame: CGRect(x: 0, y: 0, width: 320, height: 180))
+        engine.bind(view: view)
+        _ = try await engine.load(url: file)
+        let host = try #require(engine.nativeHost)
+        try await waitFor { host.isVideoReadyForDisplay }
+
+        await engine.holdPictureForBackgroundTeardown()
+        #expect(view.isHoldingStill)
+        #expect(engine.heldPictureSpansBackground)
+        engine.releaseVideoPipelineForBackground()
+        // The teardown unloaded the item; the frame is what is on screen now, and nothing takes it down.
+        #expect(view.isHoldingStill)
+        #expect(engine.needsForegroundVideoRestore)
+
+        var heldThroughReopen = true
+        let watcher = Task { @MainActor in
+            while !Task.isCancelled, !engine.hasFirstFrameReadyForDisplay {
+                if !view.isHoldingStill { heldThroughReopen = false }
+                do { try await Task.sleep(for: .milliseconds(2)) } catch { return }
+            }
+        }
+        try await engine.reloadAtCurrentPosition()
+        try await waitFor { !view.isHoldingStill }
+        watcher.cancel()
+
+        #expect(heldThroughReopen, "the picture went before the reopened session had a frame")
+        #expect(engine.heldPictureLastRelease == "first frame after the background")
+        #expect(engine.heldPictureView == nil)
+        #expect(!engine.heldPictureCarriedIntoRebuild)
+    }
+
+    @Test("a load that is not the background reopen drops a background hold", .enabled(if: ItemSwapStillTests.vendsPausedFrames))
+    func otherLoadDropsTheBackgroundHold() async throws {
+        let file = try await Self.fixtureURL()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let engine = try AetherEngine()
+        defer { engine.stop() }
+        let view = AetherPlayerView(frame: CGRect(x: 0, y: 0, width: 320, height: 180))
+        engine.bind(view: view)
+        _ = try await engine.load(url: file)
+        let host = try #require(engine.nativeHost)
+        try await waitFor { host.isVideoReadyForDisplay }
+        await engine.holdPictureForBackgroundTeardown()
+        #expect(view.isHoldingStill)
+        _ = try await engine.load(url: file)
+        #expect(engine.heldPictureLastRelease == "new load")
+        #expect(!engine.heldPictureSpansBackground)
+    }
+
     /// A host shaped like Sodalite: AVKit renders the native path, no `AetherPlayerView` is bound,
     /// and a still view is the only surface the engine has. Before it existed the hold returned
     /// without a trace (device log 2026-10-07: no `held picture` line at all).

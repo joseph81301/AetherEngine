@@ -12,6 +12,13 @@ the public-API contract.
 
 ### Fixed
 
+- **Back from the background, the picture is there at once instead of black.** The background
+  teardown (tvOS whenever the app leaves the foreground, iOS after the paused grace window) unloads
+  the item, so the layer stayed black from the return until the reopened session decoded its first
+  frame, and then the picture popped back in (a TV woken from sleep, Pear 2026-12-21). The frame on
+  screen is now read before the teardown, the way an audio switch holds it
+  (`holdPictureForBackgroundTeardown`), stays up while the app is away, and comes down at the
+  reopen's first frame, or after 20 s if none comes. Any other load or a `stop()` takes it down.
 - **A seek while paused on the software path shows the picture at its target.** The demux loop
   reads only while playing (`SeekWindow.loopMayRead`), and the hold that keeps it reading under a
   pause covered only a session's first frame (Sodalite#104), so a paused landing decoded nothing:

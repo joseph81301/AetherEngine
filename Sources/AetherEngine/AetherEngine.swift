@@ -4141,6 +4141,11 @@ public final class AetherEngine: ObservableObject {
     var heldPictureLastRelease: String?
     /// A hold over a software rebuild waits for `loadSoftware` to install the host it comes down on.
     var heldPictureAwaitsSoftwareHost = false
+    /// A picture held across the background teardown, waiting for the reopen to arm its release
+    /// (`holdPictureForBackgroundTeardown`).
+    var heldPictureSpansBackground = false
+    /// The reopen in flight carries the background hold: its `load` leaves the picture up.
+    var heldPictureCarriedIntoRebuild = false
     /// Which route the last held picture came from, for the log line and the tests that pin it.
     var heldPictureLastRoute: String?
     private var pendingAudioSelection: Int?
@@ -4740,7 +4745,10 @@ public final class AetherEngine: ObservableObject {
         // has already unloaded the item, so there is nothing left to hand over in place.
         let handOverInPlace = consumeInPlaceItemHandoverRequest(priorBackendWasNative: priorBackendWasNative)
         cancelPendingAudioSelection()
-        releaseHeldPicture(reason: "new load")
+        // The reopen after a background teardown keeps the picture held since then (it comes down at this
+        // load's first frame); every other load starts clean.
+        if !heldPictureCarriedIntoRebuild { releaseHeldPicture(reason: "new load") }
+        heldPictureCarriedIntoRebuild = false
         pendingInPlaceItemHandover = handOverInPlace
         // #128 follow-up: preserve the previous session's display criteria across the load seam. Nil-ing it
         // here bounces the panel through SDR before apply() re-negotiates the same mode on video->video
@@ -6512,6 +6520,9 @@ public final class AetherEngine: ObservableObject {
         // that path the live state every snapshot below reads is wiped long before this call. When
         // nothing was parked this is exactly the pre-#357 live read.
         let resumesTornDownSession = backgroundTeardownSelection != nil
+        // The frame held across the teardown stays up until this rebuild's first frame.
+        heldPictureCarriedIntoRebuild = resumesTornDownSession && carryBackgroundHeldPictureIntoRebuild()
+        defer { heldPictureCarriedIntoRebuild = false }
         let selection = consumeReloadSelection()
         // AE#464 round 2: come back in the transport state the session is IN, not the one its first
         // mount was given. Written before the branch because only the URL branch below carries a
@@ -9256,6 +9267,15 @@ public final class AetherEngine: ObservableObject {
     private func teardownVideoForBackground() async {
         let app = UIApplication.shared
         let bgTask = app.beginBackgroundTask(withName: "AetherEngine.bgVideoTeardown")
+        // The frame stays on screen until the reopen shows one, or coming back is black, then a pop.
+        let generation = loadGeneration
+        await holdPictureForBackgroundTeardown()
+        // A stop(), load() or return to the foreground while the frame was read owns the session now.
+        guard isBackgrounded, loadGeneration == generation, state == .playing || state == .paused else {
+            if heldPictureSpansBackground { releaseHeldPicture(reason: "background teardown superseded") }
+            if bgTask != .invalid { app.endBackgroundTask(bgTask) }
+            return
+        }
         releaseVideoPipelineForBackground()
         // Wait for the loopback server's detached cleanup (<=3 s producer drain + socket shutdown) before releasing.
         try? await Task.sleep(nanoseconds: 3_500_000_000)

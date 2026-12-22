@@ -100,6 +100,63 @@ extension AetherEngine {
             category: .engine)
     }
 
+    /// The longest the picture held across a background teardown stays up once the session reopens and
+    /// reports no first frame. Longer than the item-swap timeout: the reopen after a wake from sleep
+    /// reconnects to the source first, which an audio switch on a live connection does not.
+    static let backgroundHeldPictureTimeoutSeconds: Double = 20
+
+    /// Keeps the frame on screen across the background teardown (`teardownVideoForBackground`).
+    ///
+    /// The teardown unloads the item, so the layer goes black, and it stays black from the moment the
+    /// app is back until the reopened session decodes its first frame: on a TV woken from sleep the
+    /// picture went black and then popped back in (Pear, 2026-12-21). The frame is read the same way
+    /// an audio switch reads it, before `stopInternal`, and nothing takes it down while the app is
+    /// away: not the item-swap timeout (it would run out in the background) and not the next item's
+    /// first frame, which only the reopen can bring. `carryBackgroundHeldPictureIntoRebuild` arms its
+    /// release when the session reopens; `stop()` takes it down as it takes down any hold.
+    func holdPictureForBackgroundTeardown() async {
+        heldPictureSpansBackground = false
+        // Paused, as the audio switch reads it: a paused output vends its frame in ~20 ms.
+        nativeHost?.pause()
+        await holdPictureAcrossItemSwap()
+        guard heldPictureView != nil else { return }
+        heldPictureRelease?.cancel()
+        heldPictureRelease = nil
+        heldPictureAwaitsSoftwareHost = false
+        // The timeout armed by the hold finds a newer token and leaves the picture up.
+        heldPictureToken &+= 1
+        heldPictureSpansBackground = true
+        EngineLog.emit("[AetherEngine] held picture: kept across the background teardown", category: .engine)
+    }
+
+    /// The reopen of a session torn down for the background: the picture held since the teardown comes
+    /// down at the session's first frame (`hasFirstFrameReadyForDisplay`, on either route), or after
+    /// `backgroundHeldPictureTimeoutSeconds`. True when a picture is carried; the rebuild's `load`
+    /// then leaves it up instead of releasing it as every other load does.
+    @discardableResult
+    func carryBackgroundHeldPictureIntoRebuild() -> Bool {
+        let carried = heldPictureSpansBackground && heldPictureView != nil
+        heldPictureSpansBackground = false
+        guard carried else { return false }
+        heldPictureRelease?.cancel()
+        // The current value is the torn-down session's; only a value published after it counts.
+        heldPictureRelease = $hasFirstFrameReadyForDisplay
+            .dropFirst()
+            .filter { $0 }
+            .first()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated { self?.releaseHeldPicture(reason: "first frame after the background") }
+            }
+        heldPictureToken &+= 1
+        let token = heldPictureToken
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(Self.backgroundHeldPictureTimeoutSeconds))
+            guard let self, self.heldPictureToken == token, self.heldPictureView != nil else { return }
+            self.releaseHeldPicture(reason: "timeout")
+        }
+        return true
+    }
+
     /// Dolby Vision without a displayable base layer and without the still reshaping: the frame under
     /// the playhead, played out of the resident segment by a player of the surface's own, so the
     /// system compositor colours it as it colours playback. Waits at most
@@ -252,6 +309,7 @@ extension AetherEngine {
         heldPictureRelease?.cancel()
         heldPictureRelease = nil
         heldPictureAwaitsSoftwareHost = false
+        heldPictureSpansBackground = false
         guard let view = heldPictureView else { return }
         view.clearStill()
         heldPictureView = nil
