@@ -236,6 +236,20 @@ enum VideoRoutingPolicy {
     /// signal is IPT-PQ-c2 still fails the load through `softwarePathCannotRepresent`, and a
     /// demuxed-audio live source still fails rather than playing silent: an override says which host
     /// serves the session, not what that host is able to represent.
+    /// Which host a rebuild (the audio pick, the disc-title pick) finds the session on. `playbackBackend`
+    /// is published only once the host has loaded, so a pick that lands while the first load is still
+    /// opening its host reads `.none`. That used to count as native: the rebuild superseded a load the
+    /// dispatch had sent to software, and reopened the source on AVPlayer, which then sat on a black
+    /// picture for a format VideoToolbox cannot decode (H.264 High 10 on an A-series Apple TV, with an
+    /// Opus track the host picks at startup). The dispatch's own decision stands in until the backend says.
+    static func reloadStartsOnSoftware(backend: PlaybackBackend, routedSoftwareAtLoad: Bool?) -> Bool {
+        switch backend {
+        case .software: return true
+        case .native, .audio: return false
+        case .none, .aether: return routedSoftwareAtLoad ?? false
+        }
+    }
+
     static func usesSoftwarePath(routedSoftware: Bool, preferred: DecodePath) -> Bool {
         switch preferred {
         case .automatic: return routedSoftware

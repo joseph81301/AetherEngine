@@ -2561,7 +2561,14 @@ extension AetherEngine {
         transportIntentUnderReconstruction = resumesPlaying
         let previousAudioIndex = activeAudioTrackIndex
         // Snapshot before stopInternal wipes state. Must reload on the same backend: loadNative on a SW-routed AV1 source throws unsupportedCodec (HLSVideoEngine only accepts HEVC / H.264 / VP9 / probed-AV1).
-        let wasOnSoftwarePath = (playbackBackend == .software)
+        let wasOnSoftwarePath = VideoRoutingPolicy.reloadStartsOnSoftware(
+            backend: playbackBackend, routedSoftwareAtLoad: routedSoftwarePathAtLoad)
+        if playbackBackend == .none, routedSoftwarePathAtLoad != nil {
+            EngineLog.emit(
+                "[AetherEngine] reload lands before the load published its host; keeping the dispatch's "
+                + "route (\(wasOnSoftwarePath ? "software" : "native"))",
+                category: .engine)
+        }
         // AE#461 follow-up: which host this rebuild hands the source to. This used to be
         // `wasOnSoftwarePath` alone, which made a `preferredDecodePath` correction on a custom source
         // accepted, logged as applied and then silently ignored: the option is read only inside
@@ -2637,6 +2644,7 @@ extension AetherEngine {
         defer { endLoadInFlight(gen) }
         loadedURL = url
         lastDetectedVideoCodec = preservedVideoCodec
+        routedSoftwarePathAtLoad = targetSoftwarePath
         lastRequiresDeinterlaceWarmup = preservedRequiresDeinterlaceWarmup
 
         // Custom sources: no URL to reopen; rebuild on the retained reader. Demuxer opens at byte 0; loadSoftware/loadNative seek to startPosition.

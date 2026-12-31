@@ -91,7 +91,8 @@ extension AetherEngine {
         // routing decision, which on a correction is after the teardown; decide it here instead so
         // a refused correction still costs nothing (rule 2 above).
         if let refusal = SessionOptionCorrection.decodePathRefusal(
-            routedSoftware: playbackBackend == .software,
+            routedSoftware: VideoRoutingPolicy.reloadStartsOnSoftware(
+                backend: playbackBackend, routedSoftwareAtLoad: routedSoftwarePathAtLoad),
             preferred: proposed.preferredDecodePath,
             codecID: lastDetectedVideoCodec,
             // AE#532: what the source is, not what its record claimed. A Profile 5 record the RPU

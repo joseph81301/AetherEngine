@@ -10,6 +10,17 @@ the public-API contract.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An audio pick that lands while the first load is still opening keeps the route the dispatch chose.**
+  `playbackBackend` is published only once the host has loaded, and the rebuild read the `.none` before
+  it as native, so a host that picks its audio language at startup superseded a software-routed load
+  and reopened the source on AVPlayer. For a format VideoToolbox cannot decode (an H.264 High 10 MKV
+  with Opus audio on an A-series Apple TV, Pear 2026-12-31) the picture then stayed black while the
+  sound played. The dispatch's decision now stands in until the backend is published
+  (`VideoRoutingPolicy.reloadStartsOnSoftware`), for the audio pick, the disc-title pick and the
+  decode-path correction's refusal check.
+
 ### Added
 
 - **`releaseDisplayMode()` sends the TV back to its default mode before the session stops.** A host
