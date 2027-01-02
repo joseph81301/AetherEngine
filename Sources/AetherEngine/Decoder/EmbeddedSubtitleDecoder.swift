@@ -234,9 +234,13 @@ final class EmbeddedSubtitleDecoder {
         var bodies: [SubtitleCue.Body] = []
         var textLines: [String] = []
         var placement: SubtitleTextPlacement?
+        var eventFields: (style: String, actor: String)?
         if sub.num_rects > 0, let rects = sub.rects {
             for i in 0..<Int(sub.num_rects) {
                 guard let rect = rects[i] else { continue }
+                if !isTeletext, eventFields == nil, let line = SubtitleRectText.rawASSLine(for: rect) {
+                    eventFields = SubtitleRectText.styleAndActor(fromASSEventLine: line)
+                }
                 if isTeletext, let assLine = SubtitleRectText.rawASSLine(for: rect) {
                     // Teletext decodes as ASS (txt_format=ass); parse styled runs (#107 colour,
                     // #233 the rest). Falls back to plain text inside teletextBody when the page
@@ -341,7 +345,9 @@ final class EmbeddedSubtitleDecoder {
                 startTime: startTime,
                 endTime: endTime,
                 body: body,
-                placement: cuePlacement
+                placement: cuePlacement,
+                assStyle: eventFields?.style,
+                assActor: eventFields?.actor
             )
         }
 

@@ -68,6 +68,16 @@ enum SubtitleRectText {
         return cleanASSBody(l)
     }
 
+    /// Style and Name fields of an ASS event line (`ReadOrder,Layer,Style,Name,...`), nil for a line
+    /// of another shape. Carried on `SubtitleCue.assStyle` / `assActor`.
+    static func styleAndActor(fromASSEventLine line: String) -> (style: String, actor: String)? {
+        var l = Substring(capped(line))
+        if l.hasPrefix("Dialogue: ") { l = l.dropFirst("Dialogue: ".count) }
+        let parts = l.split(separator: ",", maxSplits: 8, omittingEmptySubsequences: false)
+        guard parts.count == 9, Int(parts[0]) != nil else { return nil }
+        return (parts[2].trimmingCharacters(in: .whitespaces), parts[3].trimmingCharacters(in: .whitespaces))
+    }
+
     /// Raw ASS event line exactly as libavcodec hands it over (`ReadOrder,Layer,Style,...,Text`, tags + escapes intact), for the `preserveASSMarkup` path; nil when the rect carries no ASS payload (bitmap or plain-text-only rects).
     static func rawASSLine(for rect: UnsafeMutablePointer<AVSubtitleRect>) -> String? {
         guard let assPtr = rect.pointee.ass else { return nil }

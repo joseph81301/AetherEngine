@@ -1674,6 +1674,13 @@ public struct SubtitleCue: Identifiable, Sendable {
     /// cue itself, which is the case for nearly every cue. Text cues only; a bitmap cue carries its
     /// geometry on `SubtitleImage`.
     public let placement: SubtitleTextPlacement?
+    /// Style and Name (actor) fields of the ASS event an embedded text cue came from, nil when the
+    /// source carried none (bitmaps, teletext, the closed-caption path). Full anime subtitles keep
+    /// their typeset signs and songs in styles of their own ("Sign", "OP1"), so a host can show only
+    /// those lines when a dub has no signs track. libavcodec turns SubRip and WebVTT into events too,
+    /// with the style "Default".
+    public let assStyle: String?
+    public let assActor: String?
 
     public enum Body: Sendable {
         case text(String)
@@ -1682,12 +1689,14 @@ public struct SubtitleCue: Identifiable, Sendable {
     }
 
     public init(id: Int, startTime: Double, endTime: Double, body: Body,
-                placement: SubtitleTextPlacement? = nil) {
+                placement: SubtitleTextPlacement? = nil, assStyle: String? = nil, assActor: String? = nil) {
         self.id = id
         self.startTime = startTime
         self.endTime = endTime
         self.body = body
         self.placement = placement
+        self.assStyle = assStyle
+        self.assActor = assActor
     }
 
     /// AE#879: decoded bytes a bitmap cue holds; 0 for text cues.
@@ -1729,7 +1738,9 @@ extension SubtitleCue {
                     startTime: startTime,
                     endTime: endTime ?? self.endTime,
                     body: body ?? self.body,
-                    placement: placement)
+                    placement: placement,
+                    assStyle: assStyle,
+                    assActor: assActor)
     }
 }
 

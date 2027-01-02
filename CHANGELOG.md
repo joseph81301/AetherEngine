@@ -10,6 +10,14 @@ the public-API contract.
 
 ## [Unreleased]
 
+### Added
+
+- **Embedded text cues carry their ASS style and actor.** `SubtitleCue.assStyle` and `assActor`
+  hold the Style and Name fields of the event a cue came from. Full anime subtitles keep typeset
+  signs and songs in styles of their own ("Sign", "OP1"), and a host had no way to tell those
+  lines from dialogue, so it could not show only the signs under a dub whose file has no signs
+  track. Nil for bitmaps, teletext and closed captions.
+
 ### Fixed
 
 - **An audio pick that lands while the first load is still opening keeps the route the dispatch chose.**
